@@ -1,0 +1,52 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ai-agent-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ai-agent-service
+  template:
+    metadata:
+      labels:
+        app: ai-agent-service
+    spec:
+      containers:
+        - name: ai-agent-service
+          image: microservices/ai-agent-service:v2
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8091
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "256Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+          env:
+            - name: OLLAMA_BASE_URL
+              value: http://ollama:11434
+            - name: OLLAMA_MODEL
+              value: llama3.2:3b
+            - name: MCP_SERVICE_URL
+              value: http://mcp-service:8092
+            - name: RABBITMQ_HOST
+              value: rabbitmq
+            - name: APP_RABBITMQ_PORT
+              value: "5672"
+            - name: MANAGEMENT_ZIPKIN_TRACING_ENDPOINT
+              value: http://zipkin:9411/api/v2/spans
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ai-agent-service
+spec:
+  selector:
+    app: ai-agent-service
+  ports:
+    - protocol: TCP
+      port: 8091
+      targetPort: 8091

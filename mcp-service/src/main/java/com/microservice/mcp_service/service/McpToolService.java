@@ -1,19 +1,25 @@
 package com.microservice.mcp_service.service;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Locale;
+import java.util.stream.Collectors;
 
 @Service
 public class McpToolService {
 
     private final RestClient assetRestClient;
+    private final ObjectMapper objectMapper;
 
-    public McpToolService(RestClient assetRestClient) {
+    public McpToolService(RestClient assetRestClient, ObjectMapper objectMapper) {
         this.assetRestClient = assetRestClient;
+        this.objectMapper = objectMapper;
     }
 
     public List<Map<String, Object>> tools() {
@@ -25,23 +31,32 @@ public class McpToolService {
     }
 
     public Map<String, Object> call(String name, Map<String, Object> arguments) {
-        String result;
+        if (!"search_assets".equals(name) && !"list_public_assets".equals(name)) {
+            throw new UnknownToolException(name);
+        }
+
+        List<Map<String, Object>> assets = assetRestClient.get()
+                .uri("/api/public/asset")
+                .retrieve()
+                .body(new org.springframework.core.ParameterizedTypeReference<>() {});
+
+        if (assets == null) {
+            assets = List.of();
+        }
 
         if ("search_assets".equals(name)) {
-            String query = String.valueOf(arguments.getOrDefault("query", ""));
-            Object assets = assetRestClient.get()
-                    .uri(uriBuilder -> uriBuilder.path("/api/search").queryParam("query", query).build())
-                    .retrieve()
-                    .body(Object.class);
-            result = assets == null ? "[]" : assets.toString();
-        } else if ("list_public_assets".equals(name)) {
-            Object assets = assetRestClient.get()
-                    .uri("/api/public/asset")
-                    .retrieve()
-                    .body(Object.class);
-            result = assets == null ? "[]" : assets.toString();
-        } else {
-            throw new UnknownToolException(name);
+            String query = String.valueOf(arguments.getOrDefault("query", "")).toLowerCase(Locale.ROOT);
+            assets = assets.stream()
+                    .filter(asset -> String.valueOf(asset.getOrDefault("filename", ""))
+                            .toLowerCase(Locale.ROOT).contains(query))
+                    .collect(Collectors.toList());
+        }
+
+        String result;
+        try {
+            result = objectMapper.writeValueAsString(assets);
+        } catch (JsonProcessingException exception) {
+            throw new IllegalStateException("Could not serialize public asset results", exception);
         }
 
         return Map.of(
